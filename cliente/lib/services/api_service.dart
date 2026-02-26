@@ -2,184 +2,14 @@
 
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import '../models/producto.dart';
-import '../models/dashboard_stats.dart';
 import '../models/usuario.dart';
 import '../models/movimiento.dart';
+import '../models/pan.dart';
+import '../models/pedido.dart';
+import '../models/caja.dart';
 
 class ApiService {
   static const String _baseUrl = 'http://localhost:3000/api';
-
-  // ==================== PRODUCTOS ====================
-
-  // Obtener todos los productos
-  Future<List<Producto>> getProductos() async {
-    try {
-      final response = await http.get(Uri.parse('$_baseUrl/productos'));
-      
-      if (response.statusCode == 200) {
-        List<dynamic> data = json.decode(response.body);
-        return data.map((json) => Producto.fromJson(json)).toList();
-      } else {
-        throw Exception('Error ${response.statusCode}: ${response.body}');
-      }
-    } catch (e) {
-      print('Error de conexión en getProductos: $e');
-      throw Exception('No se pudo conectar con el servidor');
-    }
-  }
-
-  // Crear un producto
-  Future<Producto> createProducto(String nombre, double precio, int stock) async {
-    try {
-      final response = await http.post(
-        Uri.parse('$_baseUrl/productos'),
-        headers: {'Content-Type': 'application/json'},
-        body: json.encode({
-          'nombre': nombre,
-          'precio': precio,
-          'stock': stock,
-        }),
-      );
-
-      if (response.statusCode == 201) {
-        return Producto.fromJson(json.decode(response.body));
-      } else {
-        final errorData = json.decode(response.body);
-        throw Exception(errorData['error'] ?? 'Error al crear producto');
-      }
-    } catch (e) {
-      print('Error en createProducto: $e');
-      throw Exception('Error de conexión: $e');
-    }
-  }
-
-  // Actualizar un producto
-  Future<Producto> updateProducto(int id, String nombre, double precio, int stock) async {
-    try {
-      final response = await http.put(
-        Uri.parse('$_baseUrl/productos/$id'),
-        headers: {'Content-Type': 'application/json'},
-        body: json.encode({
-          'nombre': nombre,
-          'precio': precio,
-          'stock': stock,
-        }),
-      );
-
-      if (response.statusCode == 200) {
-        return Producto.fromJson(json.decode(response.body));
-      } else {
-        throw Exception('Error al actualizar: ${response.body}');
-      }
-    } catch (e) {
-      print('Error en updateProducto: $e');
-      throw Exception('Error de conexión');
-    }
-  }
-
-  // Eliminar un producto
-  Future<void> deleteProducto(int id) async {
-    try {
-      final response = await http.delete(Uri.parse('$_baseUrl/productos/$id'));
-      
-      if (response.statusCode != 200) {
-        throw Exception('Error al eliminar');
-      }
-    } catch (e) {
-      print('Error en deleteProducto: $e');
-      throw Exception('Error de conexión');
-    }
-  }
-
-  // ==================== DASHBOARD ====================
-  
-  // ⭐⭐⭐ NUEVO: Obtener estadísticas del dashboard ⭐⭐⭐
-  Future<DashboardStats> getDashboardStats() async {
-    try {
-      final response = await http.get(Uri.parse('$_baseUrl/dashboard/stats'));
-      
-      if (response.statusCode == 200) {
-        return DashboardStats.fromJson(json.decode(response.body));
-      } else {
-        throw Exception('Error cargando estadísticas: ${response.statusCode}');
-      }
-    } catch (e) {
-      print('Error en getDashboardStats: $e');
-      throw Exception('Error de conexión al cargar estadísticas');
-    }
-  }
-
-  // Obtener productos con bajo stock
-  Future<List<Producto>> getProductosBajoStock(int limite) async {
-    try {
-      final response = await http.get(Uri.parse('$_baseUrl/productos/bajo-stock/$limite'));
-      
-      if (response.statusCode == 200) {
-        List<dynamic> data = json.decode(response.body);
-        return data.map((json) => Producto.fromJson(json)).toList();
-      } else {
-        throw Exception('Error cargando productos bajo stock: ${response.statusCode}');
-      }
-    } catch (e) {
-      print('Error en getProductosBajoStock: $e');
-      throw Exception('Error de conexión al cargar productos bajo stock');
-    }
-  }
-
-  // ==================== VENTAS ====================
-
-  // Registrar una venta
-  Future<Map<String, dynamic>> registrarVenta(
-      List<Map<String, dynamic>> productosVendidos, 
-      String token
-    ) async {
-      try {
-        final response = await http.post(
-          Uri.parse('$_baseUrl/ventas'),
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer $token',
-          },
-          body: json.encode({'productosVendidos': productosVendidos}),
-        );
-
-        if (response.statusCode == 200) {
-          return json.decode(response.body);
-        } else {
-          print('Error en venta: ${response.statusCode} - ${response.body}');
-          throw Exception('Error al registrar venta: ${response.body}');
-        }
-      } catch (e) {
-        print('Error en registrarVenta: $e');
-        throw Exception('Error de conexión');
-      }
-    }
-
-  // Registrar baja de producto
-  Future<Map<String, dynamic>> registrarBaja(int id, int cantidad, String motivo) async {
-    try {
-      final response = await http.post(
-        Uri.parse('$_baseUrl/productos/baja'),
-        headers: {'Content-Type': 'application/json'},
-        body: json.encode({
-          'id': id,
-          'cantidad': cantidad,
-          'motivo': motivo,
-        }),
-      );
-
-      if (response.statusCode == 200) {
-        return json.decode(response.body);
-      } else {
-        final errorData = json.decode(response.body);
-        throw Exception(errorData['error'] ?? 'Error al registrar baja');
-      }
-    } catch (e) {
-      print('Error en registrarBaja: $e');
-      throw Exception('Error de conexión al registrar baja');
-    }
-  }
 
   // ==================== AUTENTICACIÓN ====================
 
@@ -305,7 +135,7 @@ class ApiService {
     }
   }
 
-  // ==================== MOVIMIENTOS ====================
+  // ==================== MOVIMIENTOS (para reportes) ====================
 
   // Obtener historial de movimientos
   Future<List<Movimiento>> getMovimientos(int limite) async {
@@ -326,11 +156,250 @@ class ApiService {
     }
   }
 
+  // ==================== PANES ====================
+
+  // Obtener todos los panes
+  Future<List<Pan>> getPanes() async {
+    try {
+      final response = await http.get(Uri.parse('$_baseUrl/panes'));
+      if (response.statusCode == 200) {
+        List<dynamic> data = json.decode(response.body);
+        return data.map((json) => Pan.fromJson(json)).toList();
+      }
+      throw Exception('Error cargando panes');
+    } catch (e) {
+      print('Error en getPanes: $e');
+      throw Exception('Error de conexión');
+    }
+  }
+
+  // Crear un pan
+  Future<Pan> createPan(Pan pan) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$_baseUrl/panes'),
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode(pan.toJson()),
+      );
+      if (response.statusCode == 201) {
+        return Pan.fromJson(json.decode(response.body));
+      }
+      throw Exception('Error creando pan');
+    } catch (e) {
+      throw Exception('Error de conexión');
+    }
+  }
+
+  // Actualizar un pan
+  Future<Pan> updatePan(int id, Pan pan) async {
+    try {
+      final response = await http.put(
+        Uri.parse('$_baseUrl/panes/$id'),
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode(pan.toJson()),
+      );
+      if (response.statusCode == 200) {
+        return Pan.fromJson(json.decode(response.body));
+      }
+      throw Exception('Error actualizando pan');
+    } catch (e) {
+      throw Exception('Error de conexión');
+    }
+  }
+
+  // Eliminar un pan
+  Future<void> deletePan(int id) async {
+    try {
+      await http.delete(Uri.parse('$_baseUrl/panes/$id'));
+    } catch (e) {
+      throw Exception('Error eliminando pan');
+    }
+  }
+
+  // ==================== VENTAS ====================
+
+  // Registrar una venta
+  Future<Map<String, dynamic>> registrarVenta(
+      List<Map<String, dynamic>> productosVendidos, 
+      String token
+    ) async {
+      try {
+        final response = await http.post(
+          Uri.parse('$_baseUrl/ventas'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $token',
+          },
+          body: json.encode({'productosVendidos': productosVendidos}),
+        );
+
+        if (response.statusCode == 200) {
+          return json.decode(response.body);
+        } else {
+          print('Error en venta: ${response.statusCode} - ${response.body}');
+          throw Exception('Error al registrar venta: ${response.body}');
+        }
+      } catch (e) {
+        print('Error en registrarVenta: $e');
+        throw Exception('Error de conexión');
+      }
+    }
+
+  // ==================== PEDIDOS ====================
+
+  // Obtener todos los pedidos
+  Future<List<Pedido>> getPedidos() async {
+    try {
+      final response = await http.get(Uri.parse('$_baseUrl/pedidos'));
+      if (response.statusCode == 200) {
+        List<dynamic> data = json.decode(response.body);
+        return data.map((json) => Pedido.fromJson(json)).toList();
+      }
+      throw Exception('Error cargando pedidos');
+    } catch (e) {
+      throw Exception('Error de conexión');
+    }
+  }
+
+  // Obtener pedidos de hoy
+  Future<List<Pedido>> getPedidosHoy() async {
+    try {
+      final response = await http.get(Uri.parse('$_baseUrl/pedidos/hoy'));
+      if (response.statusCode == 200) {
+        List<dynamic> data = json.decode(response.body);
+        return data.map((json) => Pedido.fromJson(json)).toList();
+      }
+      throw Exception('Error cargando pedidos hoy');
+    } catch (e) {
+      throw Exception('Error de conexión');
+    }
+  }
+
+  // Crear un pedido
+  Future<Pedido> createPedido(Pedido pedido) async {
+    try {
+      final response = await http.post(
+        Uri.parse('$_baseUrl/pedidos'),
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode(pedido.toJson()),
+      );
+      if (response.statusCode == 201) {
+        return Pedido.fromJson(json.decode(response.body));
+      }
+      throw Exception('Error creando pedido');
+    } catch (e) {
+      throw Exception('Error de conexión');
+    }
+  }
+
+  // Actualizar estado del pedido
+  Future<bool> updatePedidoEstado(int id, String estado) async {
+    try {
+      final response = await http.patch(
+        Uri.parse('$_baseUrl/pedidos/$id/estado'),
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode({'estado': estado}),
+      );
+      return response.statusCode == 200;
+    } catch (e) {
+      return false;
+    }
+  }
+
+// ==================== CAJA ====================
+
+  // Obtener caja actual (NO necesita token)
+  Future<Caja?> getCajaActual() async {
+    try {
+      final response = await http.get(Uri.parse('$_baseUrl/caja/actual'));
+      if (response.statusCode == 200) {
+        if (response.body.isNotEmpty && response.body != 'null') {
+          return Caja.fromJson(json.decode(response.body));
+        }
+      }
+      return null;
+    } catch (e) {
+      print('Error en getCajaActual: $e');
+      return null;
+    }
+  }
+
+  // Obtener ventas de hoy (NO necesita token)
+  Future<Map<String, dynamic>> getVentasHoy() async {
+    try {
+      final response = await http.get(Uri.parse('$_baseUrl/ventas/hoy'));
+      if (response.statusCode == 200) {
+        return json.decode(response.body);
+      }
+      return {'total': 0, 'cantidad': 0};
+    } catch (e) {
+      print('Error en getVentasHoy: $e');
+      return {'total': 0, 'cantidad': 0};
+    }
+  }
+
+  // Abrir caja (SÍ necesita token)
+  Future<Caja?> abrirCaja(double montoInicial, String token) async {
+    try {
+      print('📤 Abriendo caja con token: ${token.substring(0, 15)}...');
+      
+      final response = await http.post(
+        Uri.parse('$_baseUrl/caja/abrir'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: json.encode({'monto_inicial': montoInicial}),
+      );
+
+      print('📥 Status: ${response.statusCode}');
+      print('📥 Body: ${response.body}');
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        return Caja.fromJson(json.decode(response.body));
+      } else {
+        print('Error abriendo caja: ${response.statusCode} - ${response.body}');
+        return null;
+      }
+    } catch (e) {
+      print('Error en abrirCaja: $e');
+      return null;
+    }
+  }
+
+  // Cerrar caja (SÍ necesita token)
+  Future<Map<String, dynamic>?> cerrarCaja(String token) async {
+    try {
+      print('📤 Cerrando caja con token: ${token.substring(0, 15)}...');
+      
+      final response = await http.post(
+        Uri.parse('$_baseUrl/caja/cerrar'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+      );
+
+      print('📥 Status: ${response.statusCode}');
+      print('📥 Body: ${response.body}');
+
+      if (response.statusCode == 200) {
+        return json.decode(response.body);
+      }
+      return null;
+    } catch (e) {
+      print('Error en cerrarCaja: $e');
+      return null;
+    }
+  }
+
+  // ==================== AJUSTES DE STOCK ====================
+
   // Ajustar stock manualmente
   Future<Map<String, dynamic>> ajustarStock(int id, int cantidad, String motivo, String token) async {
     try {
       final response = await http.post(
-        Uri.parse('$_baseUrl/productos/ajustar-stock'),
+        Uri.parse('$_baseUrl/panes/ajustar-stock'),
         headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer $token',
@@ -353,5 +422,4 @@ class ApiService {
       throw Exception('Error de conexión');
     }
   }
-
 }

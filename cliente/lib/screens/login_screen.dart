@@ -28,7 +28,7 @@ class _LoginScreenState extends State<LoginScreen> {
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Colors.blue.shade700, Colors.blue.shade300],
+            colors: [Colors.brown.shade700, Colors.brown.shade400], // ← CAMBIADO a marrón
           ),
         ),
         child: Center(
@@ -44,23 +44,23 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Logo
+                    // Logo - CAMBIADO a icono de panadería
                     Container(
                       width: 80,
                       height: 80,
                       decoration: BoxDecoration(
-                        color: Colors.blue.shade50,
+                        color: Colors.brown.shade50, // ← CAMBIADO
                         shape: BoxShape.circle,
                       ),
                       child: const Icon(
-                        Icons.inventory_2,
+                        Icons.bakery_dining, // ← CAMBIADO a icono de panadería
                         size: 48,
-                        color: Colors.blue,
+                        color: Colors.brown, // ← CAMBIADO
                       ),
                     ),
                     const SizedBox(height: 16),
                     const Text(
-                      'Sistema de Inventario',
+                      'Panadería Don Juan', // ← CAMBIADO el título
                       style: TextStyle(
                         fontSize: 24,
                         fontWeight: FontWeight.bold,
@@ -137,20 +137,23 @@ class _LoginScreenState extends State<LoginScreen> {
                         onPressed: () {
                           // TODO: Recuperar contraseña
                         },
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.brown, // ← CAMBIADO
+                        ),
                         child: const Text('¿Olvidaste tu contraseña?'),
                       ),
                     ),
                     
                     const SizedBox(height: 16),
                     
-                    // Botón de login
+                    // Botón de login - CAMBIADO a marrón
                     SizedBox(
                       width: double.infinity,
                       height: 50,
                       child: ElevatedButton(
                         onPressed: _isLoading ? null : _handleLogin,
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.blue,
+                          backgroundColor: Colors.brown, // ← CAMBIADO
                           foregroundColor: Colors.white,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(10),
@@ -195,11 +198,11 @@ class _LoginScreenState extends State<LoginScreen> {
                     
                     const SizedBox(height: 8),
                     
-                    // Usuarios de prueba
+                    // Usuarios de prueba - ACTUALIZADO
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: Colors.grey.shade50,
+                        color: Colors.brown.shade50, // ← CAMBIADO
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Column(
@@ -216,14 +219,14 @@ class _LoginScreenState extends State<LoginScreen> {
                             'admin@ejemplo.com / admin123',
                             style: TextStyle(
                               fontSize: 11,
-                              color: Colors.grey.shade600,
+                              color: Colors.brown.shade700, // ← CAMBIADO
                             ),
                           ),
                           Text(
                             'vendedor@ejemplo.com / vendedor123',
                             style: TextStyle(
                               fontSize: 11,
-                              color: Colors.grey.shade600,
+                              color: Colors.brown.shade700, // ← CAMBIADO
                             ),
                           ),
                         ],

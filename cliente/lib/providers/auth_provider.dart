@@ -59,6 +59,12 @@ class AuthProvider extends ChangeNotifier {
       final response = await _apiService.login(email, password);
       
       if (response != null && response.containsKey('token') && response.containsKey('usuario')) {
+        print('✅ Token recibido: ${response['token'].substring(0, 20)}...');
+        _token = response['token'];
+        // ...
+      }
+
+      if (response != null && response.containsKey('token') && response.containsKey('usuario')) {
         _token = response['token'];
         _usuario = Usuario.fromJson(response['usuario']);
         

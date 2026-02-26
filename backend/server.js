@@ -1,4 +1,4 @@
-// server.js - Sistema de Inventario Completo con Autenticación
+// server.js - SISTEMA DE PANADERÍA - VERSIÓN CORREGIDA
 
 const express = require('express');
 const cors = require('cors');
@@ -11,6 +11,11 @@ const jwt = require('jsonwebtoken');
 const app = express();
 const port = 3000;
 
+// ============================================
+// CONFIGURACIÓN - CONSTANTES GLOBALES
+// ============================================
+const JWT_SECRET = '69827095Roni.';  // ← NUEVA CONSTANTE (NO USAR LA CONTRASEÑA DE MYSQL)
+
 // Middlewares
 app.use(cors());
 app.use(bodyParser.json());
@@ -19,8 +24,8 @@ app.use(bodyParser.json());
 const connection = mysql.createConnection({
     host: 'localhost',
     user: 'root',
-    password: '69827095Roni.', // ← CAMBIA ESTO por tu contraseña real
-    database: 'inventario_db'
+    password: '69827095Roni.', // ← TU CONTRASEÑA DE MYSQL (solo para la BD)
+    database: 'panaderia_db'
 });
 
 connection.connect((err) => {
@@ -28,15 +33,18 @@ connection.connect((err) => {
         console.error('Error conectando a MySQL:', err);
         return;
     }
-    console.log('✅ Conectado a MySQL');
+    console.log('✅ Conectado a MySQL - Base de datos: panaderia_db');
     
-    // Crear tabla de usuarios si no existe
-    crearTablaUsuarios();
+    // Crear tablas si no existen
+    crearTablas();
 });
 
-// Función para crear la tabla de usuarios
-function crearTablaUsuarios() {
-    const sql = `
+// ============================================
+// FUNCIÓN PARA CREAR TODAS LAS TABLAS
+// ============================================
+function crearTablas() {
+    // Tabla de usuarios
+    const createUsuarios = `
         CREATE TABLE IF NOT EXISTS usuarios (
             id INT AUTO_INCREMENT PRIMARY KEY,
             nombre VARCHAR(100) NOT NULL,
@@ -48,22 +56,151 @@ function crearTablaUsuarios() {
         )
     `;
     
-    connection.query(sql, (err) => {
-        if (err) {
-            console.error('Error creando tabla usuarios:', err);
-        } else {
-            console.log('✅ Tabla usuarios verificada/creada');
-            crearUsuarioAdminPorDefecto();
-        }
+    // Tabla de panes
+    const createPanes = `
+        CREATE TABLE IF NOT EXISTS panes (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            nombre VARCHAR(100) NOT NULL,
+            tipo ENUM('dulce', 'salado', 'integral') DEFAULT 'dulce',
+            precio DECIMAL(10,2) NOT NULL,
+            stock INT NOT NULL DEFAULT 0,
+            stock_minimo INT DEFAULT 5,
+            en_oferta BOOLEAN DEFAULT false,
+            precio_oferta DECIMAL(10,2),
+            imagen_url VARCHAR(255),
+            descripcion TEXT,
+            fecha_creacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            fecha_actualizacion TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        )
+    `;
+    
+    // Tabla de pedidos
+    const createPedidos = `
+        CREATE TABLE IF NOT EXISTS pedidos (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            cliente VARCHAR(100) NOT NULL,
+            total DECIMAL(10,2) NOT NULL,
+            estado ENUM('pendiente', 'preparando', 'listo', 'entregado') DEFAULT 'pendiente',
+            fecha_pedido TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            fecha_entrega TIMESTAMP NULL,
+            notas TEXT,
+            usuario_id INT,
+            FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE SET NULL
+        )
+    `;
+    
+    // Tabla de items de pedido
+    const createItemsPedido = `
+        CREATE TABLE IF NOT EXISTS items_pedido (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            pedido_id INT NOT NULL,
+            pan_id INT NOT NULL,
+            pan_nombre VARCHAR(100) NOT NULL,
+            cantidad INT NOT NULL,
+            precio_unitario DECIMAL(10,2) NOT NULL,
+            subtotal DECIMAL(10,2) NOT NULL,
+            FOREIGN KEY (pedido_id) REFERENCES pedidos(id) ON DELETE CASCADE,
+            FOREIGN KEY (pan_id) REFERENCES panes(id) ON DELETE CASCADE
+        )
+    `;
+    
+    // Tabla de caja
+    const createCaja = `
+        CREATE TABLE IF NOT EXISTS caja (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            monto_inicial DECIMAL(10,2) NOT NULL,
+            monto_final DECIMAL(10,2),
+            fecha_apertura TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            fecha_cierre TIMESTAMP NULL,
+            estado ENUM('abierta', 'cerrada') DEFAULT 'cerrada',
+            usuario_apertura INT,
+            usuario_cierre INT,
+            FOREIGN KEY (usuario_apertura) REFERENCES usuarios(id) ON DELETE SET NULL,
+            FOREIGN KEY (usuario_cierre) REFERENCES usuarios(id) ON DELETE SET NULL
+        )
+    `;
+    
+    // Tabla de ventas
+    const createVentas = `
+        CREATE TABLE IF NOT EXISTS ventas (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            total DECIMAL(10,2) NOT NULL,
+            fecha TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            usuario_id INT,
+            caja_id INT,
+            FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE SET NULL,
+            FOREIGN KEY (caja_id) REFERENCES caja(id) ON DELETE SET NULL
+        )
+    `;
+    
+    // Tabla de movimientos
+    const createMovimientos = `
+        CREATE TABLE IF NOT EXISTS movimientos (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            pan_id INT NOT NULL,
+            pan_nombre VARCHAR(255) NOT NULL,
+            tipo ENUM('venta', 'ajuste', 'baja') NOT NULL,
+            cantidad INT NOT NULL,
+            precio_unitario DECIMAL(10,2) NOT NULL,
+            total DECIMAL(10,2) NOT NULL,
+            motivo TEXT,
+            usuario_id INT,
+            usuario_nombre VARCHAR(100),
+            fecha TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (pan_id) REFERENCES panes(id) ON DELETE CASCADE
+        )
+    `;
+
+    // Ejecutar todas las creaciones en orden
+    connection.query(createUsuarios, (err) => {
+        if (err) console.error('Error creando usuarios:', err);
+        else console.log('✅ Tabla usuarios verificada');
     });
+
+    connection.query(createPanes, (err) => {
+        if (err) console.error('Error creando panes:', err);
+        else console.log('✅ Tabla panes verificada');
+    });
+
+    connection.query(createPedidos, (err) => {
+        if (err) console.error('Error creando pedidos:', err);
+        else console.log('✅ Tabla pedidos verificada');
+    });
+
+    connection.query(createItemsPedido, (err) => {
+        if (err) console.error('Error creando items_pedido:', err);
+        else console.log('✅ Tabla items_pedido verificada');
+    });
+
+    connection.query(createCaja, (err) => {
+        if (err) console.error('Error creando caja:', err);
+        else console.log('✅ Tabla caja verificada');
+    });
+
+    connection.query(createVentas, (err) => {
+        if (err) console.error('Error creando ventas:', err);
+        else console.log('✅ Tabla ventas verificada');
+    });
+
+    connection.query(createMovimientos, (err) => {
+        if (err) console.error('Error creando movimientos:', err);
+        else console.log('✅ Tabla movimientos verificada');
+    });
+
+    // Crear usuario admin por defecto
+    crearUsuarioAdminPorDefecto();
+
+    // Insertar datos de prueba si no existen
+    insertarDatosPrueba();
 }
 
-// Función para crear usuario admin por defecto
+// ============================================
+// FUNCIÓN PARA CREAR USUARIO ADMIN
+// ============================================
 async function crearUsuarioAdminPorDefecto() {
     const email = 'admin@ejemplo.com';
     const password = 'admin123';
     
-    // Verificar si ya existe
     connection.query('SELECT * FROM usuarios WHERE email = ?', [email], async (err, results) => {
         if (err) {
             console.error('Error verificando admin:', err);
@@ -71,7 +208,6 @@ async function crearUsuarioAdminPorDefecto() {
         }
         
         if (results.length === 0) {
-            // Crear usuario admin
             const salt = await bcrypt.genSalt(10);
             const hashedPassword = await bcrypt.hash(password, salt);
             
@@ -79,11 +215,8 @@ async function crearUsuarioAdminPorDefecto() {
                 'INSERT INTO usuarios (nombre, email, password, rol) VALUES (?, ?, ?, ?)',
                 ['Administrador', email, hashedPassword, 'admin'],
                 (err) => {
-                    if (err) {
-                        console.error('Error creando admin:', err);
-                    } else {
-                        console.log('✅ Usuario admin creado: admin@ejemplo.com / admin123');
-                    }
+                    if (err) console.error('Error creando admin:', err);
+                    else console.log('✅ Usuario admin creado: admin@ejemplo.com / admin123');
                 }
             );
         } else {
@@ -93,30 +226,71 @@ async function crearUsuarioAdminPorDefecto() {
 }
 
 // ============================================
-// MIDDLEWARE DE AUTENTICACIÓN
+// FUNCIÓN PARA INSERTAR DATOS DE PRUEBA
 // ============================================
+function insertarDatosPrueba() {
+    // Verificar si ya hay panes
+    connection.query('SELECT COUNT(*) as count FROM panes', (err, results) => {
+        if (err) return;
+        
+        if (results[0].count === 0) {
+            console.log('🍞 Insertando panes de prueba...');
+            
+            const panes = [
+                ['Baguette Tradicional', 'salado', 1.50, 25, 10, false, null, 'Pan francés clásico'],
+                ['Baguette Integral', 'integral', 1.80, 15, 8, false, null, 'Baguette con harina integral'],
+                ['Croissant de Mantequilla', 'dulce', 2.00, 20, 8, true, 1.70, 'Crujiente croissant'],
+                ['Croissant de Chocolate', 'dulce', 2.20, 18, 8, false, null, 'Relleno de chocolate'],
+                ['Pain au Chocolat', 'dulce', 2.30, 12, 5, false, null, 'Hojaldre con chocolate'],
+                ['Éclair de Vainilla', 'dulce', 2.90, 6, 3, false, null, 'Crema pastelera de vainilla'],
+                ['Macarons Surtidos', 'dulce', 1.80, 30, 10, true, 1.50, 'Caja de 2 macarons']
+            ];
 
-// Verificar token JWT
+            panes.forEach(pan => {
+                connection.query(
+                    'INSERT INTO panes (nombre, tipo, precio, stock, stock_minimo, en_oferta, precio_oferta, descripcion) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                    pan,
+                    (err) => {
+                        if (err) console.error('Error insertando pan:', err);
+                    }
+                );
+            });
+
+            console.log('✅ Panes de prueba insertados');
+        }
+    });
+}
+
+// ============================================
+// MIDDLEWARE DE AUTENTICACIÓN (UNA SOLA VERSIÓN)
+// ============================================
 function verificarToken(req, res, next) {
     const authHeader = req.headers['authorization'];
-    const token = authHeader && authHeader.split(' ')[1]; // Bearer TOKEN
     
-    if (!token) {
+    if (!authHeader) {
         return res.status(401).json({ error: 'Token no proporcionado' });
     }
     
-    jwt.verify(token, 'secreto_super_seguro_cambiame', (err, decoded) => {
+    const parts = authHeader.split(' ');
+    if (parts.length !== 2 || parts[0] !== 'Bearer') {
+        return res.status(401).json({ error: 'Formato de token inválido' });
+    }
+    
+    const token = parts[1];
+    
+    jwt.verify(token, JWT_SECRET, (err, decoded) => {
         if (err) {
+            console.log('❌ Error verificando token:', err.message);
             return res.status(403).json({ error: 'Token inválido' });
         }
+        
         req.usuarioId = decoded.id;
-        req.usuarioNombre = decoded.nombre; // ← AGREGAR ESTA LÍNEA
+        req.usuarioNombre = decoded.nombre;
         req.usuarioRol = decoded.rol;
         next();
     });
 }
 
-// Verificar si es admin
 function esAdmin(req, res, next) {
     if (req.usuarioRol !== 'admin') {
         return res.status(403).json({ error: 'Acceso denegado. Se requiere rol admin' });
@@ -127,9 +301,54 @@ function esAdmin(req, res, next) {
 // ============================================
 // ENDPOINTS DE AUTENTICACIÓN
 // ============================================
+app.post('/api/auth/login', [
+    body('email').isEmail(),
+    body('password').notEmpty()
+], async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+        return res.status(400).json({ errors: errors.array() });
+    }
 
-// REGISTRO (solo para desarrollo, en producción solo admin puede crear usuarios)
-app.post('/api/auth/register', [
+    const { email, password } = req.body;
+
+    connection.query('SELECT * FROM usuarios WHERE email = ?', [email], async (err, results) => {
+        if (err || results.length === 0) {
+            return res.status(401).json({ error: 'Credenciales incorrectas' });
+        }
+        
+        const usuario = results[0];
+        const passwordValida = await bcrypt.compare(password, usuario.password);
+        
+        if (!passwordValida || !usuario.activo) {
+            return res.status(401).json({ error: 'Credenciales incorrectas' });
+        }
+        
+        const token = jwt.sign(
+            { 
+                id: usuario.id, 
+                email: usuario.email, 
+                rol: usuario.rol, 
+                nombre: usuario.nombre 
+            },
+            JWT_SECRET,
+            { expiresIn: '24h' }
+        );
+        
+        res.json({
+            token,
+            usuario: {
+                id: usuario.id,
+                nombre: usuario.nombre,
+                email: usuario.email,
+                rol: usuario.rol
+            }
+        });
+    });
+});
+
+// REGISTRO DE USUARIOS (solo admin)
+app.post('/api/auth/register', verificarToken, esAdmin, [
     body('nombre').notEmpty().withMessage('El nombre es obligatorio'),
     body('email').isEmail().withMessage('Email inválido'),
     body('password').isLength({ min: 6 }).withMessage('La contraseña debe tener al menos 6 caracteres'),
@@ -143,7 +362,6 @@ app.post('/api/auth/register', [
     const { nombre, email, password, rol = 'vendedor' } = req.body;
 
     try {
-        // Verificar si el email ya existe
         connection.query('SELECT * FROM usuarios WHERE email = ?', [email], async (err, results) => {
             if (err) {
                 return res.status(500).json({ error: 'Error del servidor' });
@@ -153,16 +371,15 @@ app.post('/api/auth/register', [
                 return res.status(400).json({ error: 'El email ya está registrado' });
             }
             
-            // Encriptar contraseña
             const salt = await bcrypt.genSalt(10);
             const hashedPassword = await bcrypt.hash(password, salt);
             
-            // Insertar usuario
             connection.query(
                 'INSERT INTO usuarios (nombre, email, password, rol) VALUES (?, ?, ?, ?)',
                 [nombre, email, hashedPassword, rol],
                 (err, result) => {
                     if (err) {
+                        console.error('Error creando usuario:', err);
                         return res.status(500).json({ error: 'Error creando usuario' });
                     }
                     
@@ -179,69 +396,7 @@ app.post('/api/auth/register', [
             );
         });
     } catch (error) {
-        res.status(500).json({ error: 'Error del servidor' });
-    }
-});
-
-// LOGIN
-app.post('/api/auth/login', [
-    body('email').isEmail().withMessage('Email inválido'),
-    body('password').notEmpty().withMessage('La contraseña es obligatoria')
-], async (req, res) => {
-    const errors = validationResult(req);
-    if (!errors.isEmpty()) {
-        return res.status(400).json({ errors: errors.array() });
-    }
-
-    const { email, password } = req.body;
-
-    try {
-        connection.query('SELECT * FROM usuarios WHERE email = ?', [email], async (err, results) => {
-            if (err) {
-                return res.status(500).json({ error: 'Error del servidor' });
-            }
-            
-            if (results.length === 0) {
-                return res.status(401).json({ error: 'Credenciales incorrectas' });
-            }
-            
-            const usuario = results[0];
-            
-            // Verificar contraseña
-            const passwordValida = await bcrypt.compare(password, usuario.password);
-            
-            if (!passwordValida) {
-                return res.status(401).json({ error: 'Credenciales incorrectas' });
-            }
-            
-            // Verificar si está activo
-            if (!usuario.activo) {
-                return res.status(401).json({ error: 'Usuario inactivo' });
-            }
-            
-            // Generar token JWT
-            const token = jwt.sign(
-                { 
-                    id: usuario.id, 
-                    email: usuario.email,
-                    rol: usuario.rol,
-                    nombre: usuario.nombre
-                },
-                'secreto_super_seguro_cambiame',
-                { expiresIn: '24h' }
-            );
-            
-            res.json({
-                token,
-                usuario: {
-                    id: usuario.id,
-                    nombre: usuario.nombre,
-                    email: usuario.email,
-                    rol: usuario.rol
-                }
-            });
-        });
-    } catch (error) {
+        console.error('Error en registro:', error);
         res.status(500).json({ error: 'Error del servidor' });
     }
 });
@@ -252,6 +407,7 @@ app.get('/api/auth/usuarios', verificarToken, esAdmin, (req, res) => {
         'SELECT id, nombre, email, rol, activo, fecha_creacion FROM usuarios ORDER BY id DESC',
         (err, results) => {
             if (err) {
+                console.error('Error obteniendo usuarios:', err);
                 return res.status(500).json({ error: 'Error del servidor' });
             }
             res.json(results);
@@ -300,6 +456,7 @@ app.put('/api/auth/usuarios/:id', verificarToken, esAdmin, [
         values,
         (err, result) => {
             if (err) {
+                console.error('Error actualizando usuario:', err);
                 return res.status(500).json({ error: 'Error actualizando usuario' });
             }
             
@@ -316,13 +473,13 @@ app.put('/api/auth/usuarios/:id', verificarToken, esAdmin, [
 app.delete('/api/auth/usuarios/:id', verificarToken, esAdmin, (req, res) => {
     const id = req.params.id;
     
-    // Evitar que se elimine a sí mismo
     if (id == req.usuarioId) {
         return res.status(400).json({ error: 'No puedes eliminarte a ti mismo' });
     }
     
     connection.query('DELETE FROM usuarios WHERE id = ?', [id], (err, result) => {
         if (err) {
+            console.error('Error eliminando usuario:', err);
             return res.status(500).json({ error: 'Error eliminando usuario' });
         }
         
@@ -335,318 +492,175 @@ app.delete('/api/auth/usuarios/:id', verificarToken, esAdmin, (req, res) => {
 });
 
 // ============================================
-// TUS ENDPOINTS EXISTENTES (PRODUCTOS, VENTAS, DASHBOARD)
+// ENDPOINTS PARA PANES
 // ============================================
 
-// ... (aquí van todos tus endpoints anteriores de productos, ventas, dashboard, etc.)
-
-// IMPORTANTE: Mantén todos tus endpoints anteriores aquí
-// Por ejemplo:
-app.get('/api/productos', (req, res) => {
-    connection.query('SELECT * FROM productos ORDER BY id DESC', (err, results) => {
+// Obtener todos los panes
+app.get('/api/panes', (req, res) => {
+    connection.query('SELECT * FROM panes ORDER BY nombre', (err, results) => {
         if (err) {
             console.error('Error:', err);
             return res.status(500).json({ error: 'Error del servidor' });
         }
-        const productos = results.map(p => ({
+        const panes = results.map(p => ({
             ...p,
-            precio: parseFloat(p.precio)
+            precio: parseFloat(p.precio),
+            precio_oferta: p.precio_oferta ? parseFloat(p.precio_oferta) : null
         }));
-        res.json(productos);
+        res.json(panes);
     });
 });
 
-app.get('/api/dashboard/stats', (req, res) => {
-    const queries = {
-        totalProductos: 'SELECT COUNT(*) as total FROM productos',
-        totalStock: 'SELECT SUM(stock) as total FROM productos',
-        valorTotal: 'SELECT SUM(precio * stock) as valor FROM productos',
-        bajoStock: 'SELECT COUNT(*) as total FROM productos WHERE stock < 10',
-        sinStock: 'SELECT COUNT(*) as total FROM productos WHERE stock = 0'
-    };
+// Crear un pan
+app.post('/api/panes', verificarToken, esAdmin, [
+    body('nombre').notEmpty(),
+    body('precio').isNumeric(),
+    body('stock').isInt({ min: 0 })
+], (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+        return res.status(400).json({ errors: errors.array() });
+    }
 
-    connection.query(queries.totalProductos, (err, totalProd) => {
-        if (err) return res.status(500).json({ error: err.message });
-        
-        connection.query(queries.totalStock, (err, totalStock) => {
-            if (err) return res.status(500).json({ error: err.message });
+    const { nombre, tipo, precio, stock, stock_minimo, en_oferta, precio_oferta, descripcion } = req.body;
+    
+    connection.query(
+        `INSERT INTO panes (nombre, tipo, precio, stock, stock_minimo, en_oferta, precio_oferta, descripcion) 
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [nombre, tipo || 'dulce', precio, stock, stock_minimo || 5, en_oferta || false, precio_oferta, descripcion],
+        (err, result) => {
+            if (err) {
+                console.error('Error al insertar:', err);
+                return res.status(500).json({ error: 'Error del servidor' });
+            }
             
-            connection.query(queries.valorTotal, (err, valorTotal) => {
-                if (err) return res.status(500).json({ error: err.message });
-                
-                connection.query(queries.bajoStock, (err, bajoStock) => {
-                    if (err) return res.status(500).json({ error: err.message });
-                    
-                    connection.query(queries.sinStock, (err, sinStock) => {
-                        if (err) return res.status(500).json({ error: err.message });
-                        
-                        res.json({
-                            totalProductos: totalProd[0].total,
-                            totalUnidades: totalStock[0].total || 0,
-                            valorTotal: parseFloat(valorTotal[0].valor || 0),
-                            productosBajoStock: bajoStock[0].total,
-                            productosSinStock: sinStock[0].total
-                        });
-                    });
-                });
+            res.status(201).json({
+                id: result.insertId,
+                nombre,
+                tipo,
+                precio: parseFloat(precio),
+                stock,
+                stock_minimo: stock_minimo || 5,
+                en_oferta: en_oferta || false,
+                precio_oferta: precio_oferta ? parseFloat(precio_oferta) : null,
+                descripcion
             });
-        });
-    });
+        }
+    );
 });
 
-app.get('/api/productos/bajo-stock/:limite', (req, res) => {
-    const limite = parseInt(req.params.limite) || 10;
+// Actualizar un pan
+app.put('/api/panes/:id', verificarToken, esAdmin, (req, res) => {
+    const id = req.params.id;
+    const updates = req.body;
+    
+    let setClause = [];
+    let values = [];
+    
+    Object.keys(updates).forEach(key => {
+        if (key !== 'id' && key !== 'fecha_creacion' && key !== 'fecha_actualizacion') {
+            setClause.push(`${key} = ?`);
+            values.push(updates[key]);
+        }
+    });
+    
+    values.push(id);
+    
     connection.query(
-        'SELECT * FROM productos WHERE stock < ? ORDER BY stock ASC',
-        [limite],
-        (err, results) => {
-            if (err) return res.status(500).json({ error: err.message });
+        `UPDATE panes SET ${setClause.join(', ')} WHERE id = ?`,
+        values,
+        (err, result) => {
+            if (err) {
+                console.error('Error actualizando:', err);
+                return res.status(500).json({ error: 'Error del servidor' });
+            }
             
-            const productos = results.map(p => ({
-                ...p,
-                precio: parseFloat(p.precio)
-            }));
-            res.json(productos);
+            if (result.affectedRows === 0) {
+                return res.status(404).json({ error: 'Pan no encontrado' });
+            }
+            
+            res.json({ message: 'Pan actualizado', id });
         }
     );
 });
 
-app.post('/api/productos/baja', (req, res) => {
-    const { id, cantidad, motivo } = req.body;
+// Eliminar un pan
+app.delete('/api/panes/:id', verificarToken, esAdmin, (req, res) => {
+    const id = req.params.id;
     
-    connection.beginTransaction(err => {
-        if (err) return res.status(500).json({ error: 'Error en transacción' });
-
-        connection.query(
-            'SELECT stock FROM productos WHERE id = ?',
-            [id],
-            (err, results) => {
-                if (err) {
-                    return connection.rollback(() => {
-                        res.status(500).json({ error: err.message });
-                    });
-                }
-
-                if (results.length === 0) {
-                    return connection.rollback(() => {
-                        res.status(404).json({ error: 'Producto no encontrado' });
-                    });
-                }
-
-                const stockActual = results[0].stock;
-                if (stockActual < cantidad) {
-                    return connection.rollback(() => {
-                        res.status(400).json({ 
-                            error: `Stock insuficiente. Disponible: ${stockActual}` 
-                        });
-                    });
-                }
-
-                connection.query(
-                    'UPDATE productos SET stock = stock - ? WHERE id = ?',
-                    [cantidad, id],
-                    (err) => {
-                        if (err) {
-                            return connection.rollback(() => {
-                                res.status(500).json({ error: err.message });
-                            });
-                        }
-
-                        connection.commit(err => {
-                            if (err) {
-                                return connection.rollback(() => {
-                                    res.status(500).json({ error: err.message });
-                                });
-                            }
-
-                            res.json({ 
-                                message: 'Baja registrada exitosamente',
-                                productoId: id,
-                                cantidad: cantidad,
-                                nuevoStock: stockActual - cantidad,
-                                motivo: motivo || 'No especificado'
-                            });
-                        });
-                    }
-                );
-            }
-        );
-    });
-});
-
-// ============================================
-// NUEVOS ENDPOINTS PARA MOVIMIENTOS/HISTORIAL
-// ============================================
-
-// Crear tabla de movimientos si no existe
-function crearTablaMovimientos() {
-    const sql = `
-        CREATE TABLE IF NOT EXISTS movimientos (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            producto_id INT NOT NULL,
-            producto_nombre VARCHAR(255) NOT NULL,
-            tipo ENUM('venta', 'ajuste', 'baja') NOT NULL,
-            cantidad INT NOT NULL,
-            precio_unitario DECIMAL(10,2) NOT NULL,
-            total DECIMAL(10,2) NOT NULL,
-            motivo TEXT,
-            usuario_id INT,
-            usuario_nombre VARCHAR(100),
-            fecha TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY (producto_id) REFERENCES productos(id) ON DELETE CASCADE
-        )
-    `;
-    
-    connection.query(sql, (err) => {
+    connection.query('DELETE FROM panes WHERE id = ?', [id], (err, result) => {
         if (err) {
-            console.error('Error creando tabla movimientos:', err);
-        } else {
-            console.log('✅ Tabla movimientos verificada/creada');
+            console.error('Error eliminando:', err);
+            return res.status(500).json({ error: 'Error del servidor' });
         }
+        
+        if (result.affectedRows === 0) {
+            return res.status(404).json({ error: 'Pan no encontrado' });
+        }
+        
+        res.json({ message: 'Pan eliminado' });
     });
-}
-
-// Llamar a esta función después de conectar a MySQL
-// Agrega esta línea después de connection.connect()
-crearTablaMovimientos();
-
-// Obtener historial de movimientos
-app.get('/api/movimientos', (req, res) => {
-    const limite = req.query.limite || 50;
-    connection.query(
-        `SELECT m.*, p.nombre as producto_nombre 
-         FROM movimientos m
-         JOIN productos p ON m.producto_id = p.id
-         ORDER BY m.fecha DESC 
-         LIMIT ?`,
-        [parseInt(limite)],
-        (err, results) => {
-            if (err) {
-                console.error('Error obteniendo movimientos:', err);
-                return res.status(500).json({ error: 'Error del servidor' });
-            }
-            res.json(results);
-        }
-    );
 });
 
-// Obtener movimientos por producto
-app.get('/api/movimientos/producto/:productoId', (req, res) => {
-    const productoId = req.params.productoId;
-    connection.query(
-        'SELECT * FROM movimientos WHERE producto_id = ? ORDER BY fecha DESC LIMIT 20',
-        [productoId],
-        (err, results) => {
-            if (err) {
-                return res.status(500).json({ error: 'Error del servidor' });
-            }
-            res.json(results);
-        }
-    );
-});
-
-
 // ============================================
-// ENDPOINT PARA REGISTRAR VENTAS (CON MOVIMIENTOS)
+// ENDPOINTS PARA VENTAS
 // ============================================
-
 app.post('/api/ventas', verificarToken, (req, res) => {
     const { productosVendidos } = req.body;
     const usuario = req.usuarioNombre || 'Sistema';
     const usuarioId = req.usuarioId || null;
     
-    if (!productosVendidos || !Array.isArray(productosVendidos) || productosVendidos.length === 0) {
-        return res.status(400).json({ error: 'Se requiere un array de productos' });
-    }
-    
     connection.beginTransaction(err => {
-        if (err) {
-            return res.status(500).json({ error: 'Error en transacción' });
-        }
+        if (err) return res.status(500).json({ error: 'Error en transacción' });
         
         let totalVenta = 0;
-        let productosActualizados = 0;
-        let errorEncontrado = false;
-        let itemsProcesados = [];
+        let itemsProcesados = 0;
         
         productosVendidos.forEach((item, index) => {
-            if (errorEncontrado) return;
-            
             connection.query(
-                'SELECT * FROM productos WHERE id = ?',
+                'SELECT * FROM panes WHERE id = ?',
                 [item.id],
                 (err, results) => {
-                    if (err || errorEncontrado) {
-                        errorEncontrado = true;
+                    if (err || results.length === 0) {
                         return connection.rollback(() => {
-                            res.status(500).json({ error: 'Error verificando stock' });
+                            res.status(404).json({ error: `Pan ${item.id} no encontrado` });
                         });
                     }
                     
-                    if (results.length === 0) {
-                        errorEncontrado = true;
-                        return connection.rollback(() => {
-                            res.status(404).json({ error: `Producto ${item.id} no encontrado` });
-                        });
-                    }
-                    
-                    const producto = results[0];
-                    if (producto.stock < item.cantidad) {
-                        errorEncontrado = true;
+                    const pan = results[0];
+                    if (pan.stock < item.cantidad) {
                         return connection.rollback(() => {
                             res.status(400).json({ 
-                                error: `Stock insuficiente para ${producto.nombre}. Disponible: ${producto.stock}`
+                                error: `Stock insuficiente para ${pan.nombre}. Disponible: ${pan.stock}`
                             });
                         });
                     }
                     
-                    // Guardar datos del producto antes de actualizar
-                    itemsProcesados.push({
-                        id: producto.id,
-                        nombre: producto.nombre,
-                        precio: producto.precio,
-                        cantidad: item.cantidad,
-                        stockAnterior: producto.stock
-                    });
+                    const precioActual = pan.en_oferta && pan.precio_oferta ? pan.precio_oferta : pan.precio;
+                    const totalProducto = precioActual * item.cantidad;
+                    totalVenta += totalProducto;
                     
-                    // Actualizar stock
                     connection.query(
-                        'UPDATE productos SET stock = stock - ? WHERE id = ?',
+                        'UPDATE panes SET stock = stock - ? WHERE id = ?',
                         [item.cantidad, item.id],
                         (err) => {
-                            if (err || errorEncontrado) {
-                                errorEncontrado = true;
+                            if (err) {
                                 return connection.rollback(() => {
                                     res.status(500).json({ error: 'Error actualizando stock' });
                                 });
                             }
                             
-                            const totalProducto = producto.precio * item.cantidad;
-                            totalVenta += totalProducto;
-                            
-                            // Registrar movimiento en el historial
                             connection.query(
                                 `INSERT INTO movimientos 
-                                (producto_id, producto_nombre, tipo, cantidad, precio_unitario, total, usuario_id, usuario_nombre) 
+                                (pan_id, pan_nombre, tipo, cantidad, precio_unitario, total, usuario_id, usuario_nombre) 
                                 VALUES (?, ?, 'venta', ?, ?, ?, ?, ?)`,
-                                [
-                                    item.id, 
-                                    producto.nombre, 
-                                    -item.cantidad, // Cantidad negativa para ventas
-                                    producto.precio, 
-                                    totalProducto,
-                                    usuarioId,
-                                    usuario
-                                ],
+                                [item.id, pan.nombre, -item.cantidad, precioActual, totalProducto, usuarioId, usuario],
                                 (err) => {
-                                    if (err || errorEncontrado) {
-                                        console.error('Error registrando movimiento:', err);
-                                        // No hacemos rollback solo por el movimiento, continuamos
-                                    }
+                                    if (err) console.error('Error registrando movimiento:', err);
                                     
-                                    productosActualizados++;
+                                    itemsProcesados++;
                                     
-                                    if (productosActualizados === productosVendidos.length && !errorEncontrado) {
+                                    if (itemsProcesados === productosVendidos.length) {
                                         connection.commit(err => {
                                             if (err) {
                                                 return connection.rollback(() => {
@@ -654,19 +668,16 @@ app.post('/api/ventas', verificarToken, (req, res) => {
                                                 });
                                             }
                                             
-                                            // Obtener productos actualizados para devolver
                                             connection.query(
-                                                'SELECT * FROM productos WHERE id IN (?)',
-                                                [itemsProcesados.map(p => p.id)],
-                                                (err, productosActualizadosInfo) => {
-                                                    res.json({ 
-                                                        message: 'Venta registrada exitosamente',
-                                                        total: totalVenta,
-                                                        productos: productosVendidos,
-                                                        productosActualizados: productosActualizadosInfo
-                                                    });
-                                                }
+                                                'INSERT INTO ventas (total, usuario_id) VALUES (?, ?)',
+                                                [totalVenta, usuarioId],
+                                                () => {}
                                             );
+                                            
+                                            res.json({ 
+                                                message: 'Venta registrada exitosamente',
+                                                total: totalVenta
+                                            });
                                         });
                                     }
                                 }
@@ -679,14 +690,344 @@ app.post('/api/ventas', verificarToken, (req, res) => {
     });
 });
 
+// Obtener ventas de hoy
+app.get('/api/ventas/hoy', (req, res) => {
+    connection.query(
+        `SELECT COUNT(*) as cantidad, COALESCE(SUM(total), 0) as total 
+         FROM ventas WHERE DATE(fecha) = CURDATE()`,
+        (err, results) => {
+            if (err) return res.status(500).json({ error: err.message });
+            res.json(results[0]);
+        }
+    );
+});
+
 // ============================================
-// NUEVO ENDPOINT PARA AJUSTAR STOCK (aumentar/disminuir manualmente)
+// ENDPOINTS PARA PEDIDOS
 // ============================================
 
-app.post('/api/productos/ajustar-stock', verificarToken, [
+// Obtener todos los pedidos
+app.get('/api/pedidos', (req, res) => {
+    connection.query(
+        `SELECT p.*, 
+         (SELECT JSON_ARRAYAGG(
+            JSON_OBJECT('pan_id', ip.pan_id, 'pan_nombre', ip.pan_nombre, 
+                       'cantidad', ip.cantidad, 'precio_unitario', ip.precio_unitario,
+                       'subtotal', ip.subtotal)
+         ) FROM items_pedido ip WHERE ip.pedido_id = p.id) as items
+         FROM pedidos p ORDER BY p.fecha_pedido DESC`,
+        (err, results) => {
+            if (err) {
+                console.error('Error:', err);
+                return res.status(500).json({ error: 'Error del servidor' });
+            }
+            
+            try {
+                const pedidos = results.map(p => {
+                    let items = [];
+                    if (p.items) {
+                        if (typeof p.items === 'string') {
+                            try {
+                                items = JSON.parse(p.items);
+                            } catch (e) {
+                                items = [];
+                            }
+                        } else {
+                            items = p.items;
+                        }
+                    }
+                    
+                    return {
+                        id: p.id,
+                        cliente: p.cliente,
+                        total: parseFloat(p.total),
+                        estado: p.estado,
+                        fecha_pedido: p.fecha_pedido,
+                        fecha_entrega: p.fecha_entrega,
+                        notas: p.notas,
+                        usuario_id: p.usuario_id,
+                        items: items
+                    };
+                });
+                res.json(pedidos);
+            } catch (error) {
+                console.error('Error procesando pedidos:', error);
+                res.status(500).json({ error: 'Error procesando datos' });
+            }
+        }
+    );
+});
+
+// Obtener pedidos de hoy (UNA SOLA VERSIÓN)
+app.get('/api/pedidos/hoy', (req, res) => {
+    connection.query(
+        `SELECT p.*, 
+         (SELECT JSON_ARRAYAGG(
+            JSON_OBJECT('pan_id', ip.pan_id, 'pan_nombre', ip.pan_nombre, 
+                       'cantidad', ip.cantidad, 'precio_unitario', ip.precio_unitario,
+                       'subtotal', ip.subtotal)
+         ) FROM items_pedido ip WHERE ip.pedido_id = p.id) as items
+         FROM pedidos p WHERE DATE(p.fecha_pedido) = CURDATE() 
+         ORDER BY p.fecha_pedido DESC`,
+        (err, results) => {
+            if (err) {
+                console.error('Error:', err);
+                return res.status(500).json({ error: 'Error del servidor' });
+            }
+            
+            try {
+                const pedidos = results.map(p => {
+                    let items = [];
+                    if (p.items) {
+                        if (typeof p.items === 'string') {
+                            try {
+                                items = JSON.parse(p.items);
+                            } catch (e) {
+                                items = [];
+                            }
+                        } else {
+                            items = p.items;
+                        }
+                    }
+                    
+                    return {
+                        id: p.id,
+                        cliente: p.cliente,
+                        total: parseFloat(p.total),
+                        estado: p.estado,
+                        fecha_pedido: p.fecha_pedido,
+                        fecha_entrega: p.fecha_entrega,
+                        notas: p.notas,
+                        usuario_id: p.usuario_id,
+                        items: items
+                    };
+                });
+                res.json(pedidos);
+            } catch (error) {
+                console.error('Error procesando pedidos:', error);
+                res.status(500).json({ error: 'Error procesando datos' });
+            }
+        }
+    );
+});
+
+// Crear pedido
+app.post('/api/pedidos', verificarToken, (req, res) => {
+    const { cliente, items, total, notas } = req.body;
+    const usuarioId = req.usuarioId;
+    
+    connection.beginTransaction(err => {
+        if (err) return res.status(500).json({ error: 'Error en transacción' });
+        
+        connection.query(
+            'INSERT INTO pedidos (cliente, total, notas, usuario_id) VALUES (?, ?, ?, ?)',
+            [cliente, total, notas, usuarioId],
+            (err, result) => {
+                if (err) {
+                    return connection.rollback(() => {
+                        res.status(500).json({ error: 'Error creando pedido' });
+                    });
+                }
+                
+                const pedidoId = result.insertId;
+                let itemsInsertados = 0;
+                
+                items.forEach((item, index) => {
+                    connection.query(
+                        `INSERT INTO items_pedido 
+                        (pedido_id, pan_id, pan_nombre, cantidad, precio_unitario, subtotal) 
+                        VALUES (?, ?, ?, ?, ?, ?)`,
+                        [pedidoId, item.panId, item.panNombre, item.cantidad, 
+                         item.precioUnitario, item.subtotal],
+                        (err) => {
+                            if (err) {
+                                return connection.rollback(() => {
+                                    res.status(500).json({ error: 'Error insertando items' });
+                                });
+                            }
+                            
+                            itemsInsertados++;
+                            if (itemsInsertados === items.length) {
+                                connection.commit(err => {
+                                    if (err) {
+                                        return connection.rollback(() => {
+                                            res.status(500).json({ error: 'Error haciendo commit' });
+                                        });
+                                    }
+                                    res.status(201).json({ 
+                                        message: 'Pedido creado',
+                                        id: pedidoId 
+                                    });
+                                });
+                            }
+                        }
+                    );
+                });
+            }
+        );
+    });
+});
+
+// Actualizar estado del pedido
+app.patch('/api/pedidos/:id/estado', verificarToken, (req, res) => {
+    const id = req.params.id;
+    const { estado } = req.body;
+    
+    connection.query(
+        'UPDATE pedidos SET estado = ? WHERE id = ?',
+        [estado, id],
+        (err, result) => {
+            if (err) return res.status(500).json({ error: err.message });
+            if (result.affectedRows === 0) {
+                return res.status(404).json({ error: 'Pedido no encontrado' });
+            }
+            res.json({ message: 'Estado actualizado' });
+        }
+    );
+});
+
+// ============================================
+// ENDPOINTS PARA CAJA
+// ============================================
+
+// Obtener caja actual
+app.get('/api/caja/actual', (req, res) => {
+    connection.query(
+        `SELECT * FROM caja WHERE estado = 'abierta' ORDER BY fecha_apertura DESC LIMIT 1`,
+        (err, results) => {
+            if (err) return res.status(500).json({ error: err.message });
+            if (results.length === 0) return res.json(null);
+            
+            const caja = results[0];
+            caja.monto_inicial = parseFloat(caja.monto_inicial);
+            caja.monto_final = caja.monto_final ? parseFloat(caja.monto_final) : null;
+            res.json(caja);
+        }
+    );
+});
+
+// Abrir caja
+app.post('/api/caja/abrir', verificarToken, [
+    body('monto_inicial').isNumeric()
+], (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+        return res.status(400).json({ errors: errors.array() });
+    }
+
+    const { monto_inicial } = req.body;
+    const usuarioId = req.usuarioId;
+
+    console.log('📥 Petición para abrir caja - Usuario:', usuarioId, 'Monto:', monto_inicial);
+
+    connection.query(
+        'SELECT * FROM caja WHERE estado = "abierta"',
+        (err, results) => {
+            if (err) {
+                console.error('Error verificando caja:', err);
+                return res.status(500).json({ error: 'Error del servidor' });
+            }
+            
+            if (results.length > 0) {
+                console.log('❌ Ya hay una caja abierta');
+                return res.status(400).json({ error: 'Ya hay una caja abierta' });
+            }
+            
+            connection.query(
+                'INSERT INTO caja (monto_inicial, estado, usuario_apertura, fecha_apertura) VALUES (?, "abierta", ?, NOW())',
+                [monto_inicial, usuarioId],
+                (err, result) => {
+                    if (err) {
+                        console.error('Error insertando caja:', err);
+                        return res.status(500).json({ error: 'Error del servidor' });
+                    }
+                    
+                    console.log('✅ Caja abierta con ID:', result.insertId);
+                    
+                    res.status(201).json({
+                        id: result.insertId,
+                        monto_inicial: parseFloat(monto_inicial),
+                        estado: 'abierta',
+                        fecha_apertura: new Date(),
+                        usuario_apertura: usuarioId
+                    });
+                }
+            );
+        }
+    );
+});
+
+// Cerrar caja
+app.post('/api/caja/cerrar', verificarToken, (req, res) => {
+    const usuarioId = req.usuarioId;
+    
+    connection.query(
+        'SELECT * FROM caja WHERE estado = "abierta"',
+        (err, results) => {
+            if (err) return res.status(500).json({ error: err.message });
+            if (results.length === 0) {
+                return res.status(400).json({ error: 'No hay caja abierta' });
+            }
+            
+            const cajaId = results[0].id;
+            
+            connection.query(
+                'SELECT COALESCE(SUM(total), 0) as total_ventas, COUNT(*) as cantidad_ventas FROM ventas WHERE DATE(fecha) = CURDATE()',
+                (err, ventasResults) => {
+                    if (err) return res.status(500).json({ error: err.message });
+                    
+                    const totalVentas = parseFloat(ventasResults[0].total_ventas);
+                    const cantidadVentas = ventasResults[0].cantidad_ventas;
+                    const montoFinal = results[0].monto_inicial + totalVentas;
+                    
+                    connection.query(
+                        'UPDATE caja SET estado = "cerrada", monto_final = ?, fecha_cierre = NOW(), usuario_cierre = ? WHERE id = ?',
+                        [montoFinal, usuarioId, cajaId],
+                        (err) => {
+                            if (err) return res.status(500).json({ error: err.message });
+                            
+                            res.json({
+                                message: 'Caja cerrada',
+                                total_ventas: totalVentas,
+                                cantidad_ventas: cantidadVentas,
+                                monto_final: montoFinal
+                            });
+                        }
+                    );
+                }
+            );
+        }
+    );
+});
+
+// ============================================
+// ENDPOINTS PARA MOVIMIENTOS (HISTORIAL)
+// ============================================
+app.get('/api/movimientos', (req, res) => {
+    const limite = req.query.limite || 50;
+    connection.query(
+        'SELECT * FROM movimientos ORDER BY fecha DESC LIMIT ?',
+        [parseInt(limite)],
+        (err, results) => {
+            if (err) return res.status(500).json({ error: err.message });
+            
+            const movimientos = results.map(m => ({
+                ...m,
+                precio_unitario: parseFloat(m.precio_unitario),
+                total: parseFloat(m.total)
+            }));
+            res.json(movimientos);
+        }
+    );
+});
+
+// ============================================
+// ENDPOINTS PARA AJUSTAR STOCK
+// ============================================
+app.post('/api/panes/ajustar-stock', verificarToken, [
     body('id').isInt(),
     body('cantidad').isInt(),
-    body('motivo').optional().isString()
+    body('motivo').notEmpty()
 ], (req, res) => {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
@@ -695,41 +1036,32 @@ app.post('/api/productos/ajustar-stock', verificarToken, [
 
     const { id, cantidad, motivo } = req.body;
     const usuario = req.usuarioNombre || 'Sistema';
-    const usuarioId = req.usuarioId || null;
+    const usuarioId = req.usuarioId;
 
     connection.beginTransaction(err => {
         if (err) return res.status(500).json({ error: 'Error en transacción' });
 
         connection.query(
-            'SELECT * FROM productos WHERE id = ?',
+            'SELECT * FROM panes WHERE id = ?',
             [id],
             (err, results) => {
-                if (err) {
+                if (err || results.length === 0) {
                     return connection.rollback(() => {
-                        res.status(500).json({ error: err.message });
+                        res.status(404).json({ error: 'Pan no encontrado' });
                     });
                 }
 
-                if (results.length === 0) {
-                    return connection.rollback(() => {
-                        res.status(404).json({ error: 'Producto no encontrado' });
-                    });
-                }
-
-                const producto = results[0];
-                const nuevoStock = producto.stock + cantidad;
+                const pan = results[0];
+                const nuevoStock = pan.stock + cantidad;
                 
                 if (nuevoStock < 0) {
                     return connection.rollback(() => {
-                        res.status(400).json({ 
-                            error: `Stock no puede ser negativo. Actual: ${producto.stock}`
-                        });
+                        res.status(400).json({ error: 'Stock no puede ser negativo' });
                     });
                 }
 
-                // Actualizar stock
                 connection.query(
-                    'UPDATE productos SET stock = ? WHERE id = ?',
+                    'UPDATE panes SET stock = ? WHERE id = ?',
                     [nuevoStock, id],
                     (err) => {
                         if (err) {
@@ -738,25 +1070,14 @@ app.post('/api/productos/ajustar-stock', verificarToken, [
                             });
                         }
 
-                        // Registrar movimiento como 'ajuste'
                         const tipo = cantidad > 0 ? 'ajuste' : 'baja';
-                        const total = producto.precio * Math.abs(cantidad);
+                        const total = pan.precio * Math.abs(cantidad);
                         
                         connection.query(
                             `INSERT INTO movimientos 
-                            (producto_id, producto_nombre, tipo, cantidad, precio_unitario, total, motivo, usuario_id, usuario_nombre) 
+                            (pan_id, pan_nombre, tipo, cantidad, precio_unitario, total, motivo, usuario_id, usuario_nombre) 
                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-                            [
-                                id, 
-                                producto.nombre, 
-                                tipo, 
-                                cantidad, 
-                                producto.precio, 
-                                total,
-                                motivo || (cantidad > 0 ? 'Ajuste manual' : 'Baja manual'),
-                                usuarioId,
-                                usuario
-                            ],
+                            [id, pan.nombre, tipo, cantidad, pan.precio, total, motivo, usuarioId, usuario],
                             (err) => {
                                 if (err) {
                                     return connection.rollback(() => {
@@ -773,10 +1094,7 @@ app.post('/api/productos/ajustar-stock', verificarToken, [
 
                                     res.json({ 
                                         message: cantidad > 0 ? 'Stock aumentado' : 'Stock disminuido',
-                                        productoId: id,
-                                        cantidadAnterior: producto.stock,
-                                        cantidadNueva: nuevoStock,
-                                        diferencia: cantidad
+                                        nuevoStock
                                     });
                                 });
                             }
@@ -787,25 +1105,31 @@ app.post('/api/productos/ajustar-stock', verificarToken, [
         );
     });
 });
-// Agrega aquí TODOS tus otros endpoints (ventas, etc.)
 
 // ============================================
 // INICIAR SERVIDOR
 // ============================================
 app.listen(port, () => {
-    console.log(`🚀 Servidor backend en http://localhost:${port}`);
+    console.log(`🚀 Servidor PANADERÍA en http://localhost:${port}`);
     console.log(`📦 Endpoints disponibles:`);
     console.log(`   🔐 POST   /api/auth/login`);
     console.log(`   🔐 POST   /api/auth/register`);
     console.log(`   🔐 GET    /api/auth/usuarios`);
     console.log(`   🔐 PUT    /api/auth/usuarios/:id`);
     console.log(`   🔐 DELETE /api/auth/usuarios/:id`);
-    console.log(`   📦 GET    /api/productos`);
-    console.log(`   📦 GET    /api/dashboard/stats`);
-    console.log(`   📦 GET    /api/productos/bajo-stock/:limite`);
-    console.log(`   📦 POST   /api/productos/baja`);
-    console.log(`   📦 POST   /api/ventas`); // ← AGREGAR ESTA LÍNEA
-    console.log(`   📦 GET    /api/movimientos`); // ← AGREGAR ESTA LÍNEA
-    console.log(`   📦 POST   /api/productos/ajustar-stock`); // ← AGREGAR ESTA LÍNEA
+    console.log(`   🥖 GET    /api/panes`);
+    console.log(`   🥖 POST   /api/panes`);
+    console.log(`   🥖 PUT    /api/panes/:id`);
+    console.log(`   🥖 DELETE /api/panes/:id`);
+    console.log(`   💰 POST   /api/ventas`);
+    console.log(`   💰 GET    /api/ventas/hoy`);
+    console.log(`   📋 GET    /api/pedidos`);
+    console.log(`   📋 GET    /api/pedidos/hoy`);
+    console.log(`   📋 POST   /api/pedidos`);
+    console.log(`   📋 PATCH  /api/pedidos/:id/estado`);
+    console.log(`   💵 GET    /api/caja/actual`);
+    console.log(`   💵 POST   /api/caja/abrir`);
+    console.log(`   💵 POST   /api/caja/cerrar`);
+    console.log(`   📊 GET    /api/movimientos`);
+    console.log(`   ⚙️ POST   /api/panes/ajustar-stock`);
 });
-    // Agrega aquí todos tus otros endpoints
